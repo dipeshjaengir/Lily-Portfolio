@@ -15,13 +15,16 @@ export function errorHandler(err, _req, res, _next) {
   }
 
   const status = err.statusCode || err.status || 500;
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 
-  if (status >= 500 && !isProd) {
-    console.error('[Server Error]', err);
+  if (status >= 500) {
+    console.error('[Server Error]', status, err.name || 'Error', err.message || 'Unknown');
   }
 
   res.status(status).json({
-    error: status >= 500 && isProd ? 'An unexpected server error occurred.' : err.message || 'Server error',
+    error:
+      status >= 500 && isProd
+        ? 'An unexpected server error occurred.'
+        : err.message || 'Server error',
   });
 }

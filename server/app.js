@@ -137,6 +137,9 @@ app.use('/api', (req, _res, next) => {
 // General API rate limit
 app.use('/api', apiLimiter);
 
+// Health endpoint runs before global DB guard to report safe diagnostic status
+app.use('/api/health', healthRoutes);
+
 // Ensure MongoDB connection is ready for every API request
 app.use('/api', async (_req, _res, next) => {
   try {
@@ -148,7 +151,6 @@ app.use('/api', async (_req, _res, next) => {
 });
 
 // Routes
-app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/artworks', artworkRoutes);
 
