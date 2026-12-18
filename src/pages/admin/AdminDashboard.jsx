@@ -673,12 +673,6 @@ const AdminDashboard = () => {
                     >
                       <ArrowDown size={12} />
                     </button>
-                    <button
-                      onClick={() => handleQuickStatusToggle(art)}
-                      className="ml-1 px-2.5 py-1 border border-white/15 text-[9px] tracking-widest uppercase text-white/75 hover:text-[#d4af37] hover:border-[#d4af37]/40 cursor-pointer"
-                    >
-                      {art.status === 'Sold' ? 'Mark Available' : 'Mark Sold'}
-                    </button>
                   </div>
 
                   <div className="flex items-center gap-1.5">
