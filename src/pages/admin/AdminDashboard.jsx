@@ -389,7 +389,6 @@ const AdminDashboard = () => {
                 onChange={(e) => setLoginEmail(e.target.value)}
                 required
                 autoComplete="email"
-                placeholder="admin@example.com"
                 className="w-full bg-black/60 border border-white/15 px-4 py-3 text-sm text-white focus:border-[#d4af37] focus:outline-none transition-colors"
               />
             </div>
@@ -404,7 +403,6 @@ const AdminDashboard = () => {
                 onChange={(e) => setLoginPassword(e.target.value)}
                 required
                 autoComplete="current-password"
-                placeholder="••••••••••••"
                 className="w-full bg-black/60 border border-white/15 px-4 py-3 text-sm text-white focus:border-[#d4af37] focus:outline-none transition-colors"
               />
             </div>
