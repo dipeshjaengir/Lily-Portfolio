@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { motion } from 'framer-motion';
-import { artworks } from '../data/artworks';
+import { useArtworks } from '../utils/useArtworks';
 import { getArtworkImage } from '../utils/assets';
 import Lightbox from '../components/Lightbox';
 import SectionHeader from '../components/SectionHeader';
@@ -18,13 +18,13 @@ const Paintings = () => {
   const [filterMedium, setFilterMedium] = useState('All');
 
   // Filter artworks that belong to 'paintings' category
-  const paintings = artworks.filter(art => art.category === 'paintings');
+  const { artworks: paintings } = useArtworks({ category: 'paintings' });
 
   const subMediums = ['All', 'Acrylic'];
 
   const filteredPaintings = filterMedium === 'All'
     ? paintings
-    : paintings.filter(art => art.medium.toLowerCase().includes(filterMedium.toLowerCase()));
+    : paintings.filter(art => (art.medium || '').toLowerCase().includes(filterMedium.toLowerCase()));
 
   return (
     <div className="w-full bg-theme-bg text-theme-text pt-32 pb-24 px-6 md:px-12 transition-colors duration-500">
@@ -64,7 +64,7 @@ const Paintings = () => {
         {/* Standardized Gallery Grid and Cards */}
         <GalleryGrid>
           {filteredPaintings.map((art) => {
-            const resolvedImg = getArtworkImage(art.localPath, art.placeholderUrl);
+            const resolvedImg = getArtworkImage(art.localPath, art.imageUrl || art.placeholderUrl);
 
             return (
               <GalleryCard

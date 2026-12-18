@@ -10,8 +10,29 @@ const profileImages = import.meta.glob('/src/assets/profile/**/*.{jpg,jpeg,png,w
  * @param {string} localPath - The expected local path in the assets folder.
  * @returns {string|null} - The resolved image URL or null if missing.
  */
-export const getArtworkImage = (localPath) => {
+/**
+ * Optimizes Cloudinary delivery URLs with automatic format (WebP/AVIF) and
+ * best quality without modifying or compressing the stored original.
+ */
+export const optimizeCloudinaryUrl = (url, { width = 1200 } = {}) => {
+  if (!url || typeof url !== 'string') return url;
+  if (!url.includes('res.cloudinary.com') || !url.includes('/image/upload/')) return url;
+  const parts = url.split('/image/upload/');
+  if (parts.length !== 2) return url;
+  // Avoid double-inserting transformations
+  if (/^(f_auto|q_auto|w_|c_)/.test(parts[1])) return url;
+  const transform = width ? `f_auto,q_auto:best,c_limit,w_${width}` : 'f_auto,q_auto:best';
+  return `${parts[0]}/image/upload/${transform}/${parts[1]}`;
+};
+
+export const getArtworkImage = (localPath, imageUrl, options = { width: 1200 }) => {
+  if (imageUrl && /^https?:\/\//i.test(imageUrl)) {
+    return optimizeCloudinaryUrl(imageUrl, options);
+  }
   if (!localPath) return null;
+  if (/^https?:\/\//i.test(localPath)) {
+    return optimizeCloudinaryUrl(localPath, options);
+  }
   const formattedPath = localPath.startsWith('/') ? localPath : `/${localPath}`;
   const resolved = artworkImages[formattedPath];
   

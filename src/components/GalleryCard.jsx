@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Maximize2, ArrowUpRight } from 'lucide-react';
 import Frame from './Frame';
+import { formatUsdPrice } from '../utils/formatPrice';
 
 const GalleryCard = ({ 
   artwork, 
@@ -42,6 +43,7 @@ const GalleryCard = ({
             alt={artwork.title || "Gallery Artwork"}
             className="w-full h-auto max-h-[350px] object-contain transition-transform duration-700 ease-out group-hover:scale-[1.015]"
             loading="lazy"
+            decoding="async"
           />
 
           {/* Hover zoom overlay */}
@@ -75,7 +77,7 @@ const GalleryCard = ({
           <div className="pt-2.5 border-t border-theme-border flex justify-between items-center text-[9px] font-sans tracking-widest uppercase font-medium">
             {showStatus && artwork.status && (
               <span className={artwork.status === 'Available' || artwork.status === 'For Sale' ? 'text-theme-accent font-semibold' : 'text-theme-text-muted opacity-50'}>
-                {artwork.price ? `${artwork.status} • ${artwork.price}` : artwork.status}
+                {formatUsdPrice(artwork.price) ? `${artwork.status} • ${formatUsdPrice(artwork.price)}` : artwork.status}
               </span>
             )}
             

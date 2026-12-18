@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { artworks } from '../data/artworks';
+import { useArtworks } from '../utils/useArtworks';
 import { getArtworkImage } from '../utils/assets';
 import Lightbox from '../components/Lightbox';
 import SectionHeader from '../components/SectionHeader';
@@ -16,7 +16,7 @@ const Archive = () => {
   const [activeArtwork, setActiveArtwork] = useState(null);
 
   // Filter artworks in 'archive' category
-  const archiveArtworks = artworks.filter(art => art.category === 'archive');
+  const { artworks: archiveArtworks } = useArtworks({ category: 'archive' });
 
   return (
     <div className="w-full bg-theme-bg text-theme-text pt-32 pb-24 px-6 md:px-12 transition-colors duration-500">
@@ -44,7 +44,7 @@ const Archive = () => {
         ) : (
           <GalleryGrid>
             {archiveArtworks.map((art) => {
-              const resolvedImg = getArtworkImage(art.localPath, art.placeholderUrl);
+              const resolvedImg = getArtworkImage(art.localPath, art.imageUrl || art.placeholderUrl);
 
               return (
                 <GalleryCard

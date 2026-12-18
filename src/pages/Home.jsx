@@ -4,7 +4,7 @@ import { motion, useScroll, useTransform } from 'framer-motion';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
 import { artistConfig } from '../data/config';
-import { artworks } from '../data/artworks';
+import { useArtworks } from '../utils/useArtworks';
 import { getArtworkImage } from '../utils/assets';
 import Image from '../components/Image';
 import Magnetic from '../components/Magnetic';
@@ -23,7 +23,8 @@ const Home = () => {
   const isDarkTheme = theme === 'dark';
 
   // Extract featured items for Home showcase (excluding raw pen-art doodles to declutter scroll)
-  const featuredArtworks = artworks.filter(art => art.featured && art.category !== 'pen-art');
+  const { artworks: dynamicFeatured } = useArtworks({ featured: true });
+  const featuredArtworks = dynamicFeatured.filter(art => art.featured && art.category !== 'pen-art');
 
   // Scroll animations for parallax effects
   const { scrollY } = useScroll();
@@ -176,7 +177,7 @@ const Home = () => {
           className="w-full overflow-x-auto flex gap-8 px-6 md:px-12 pb-8 scrollbar-thin hide-scrollbar scroll-smooth snap-x snap-mandatory"
         >
           {featuredArtworks.map((art, index) => {
-            const resolvedImg = getArtworkImage(art.localPath, art.placeholderUrl);
+            const resolvedImg = getArtworkImage(art.localPath, art.imageUrl || art.placeholderUrl);
             return (
               <motion.div
                 key={art.id}

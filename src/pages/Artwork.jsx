@@ -2,9 +2,10 @@ import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { ArrowLeft, ArrowRight, MessageCircle } from 'lucide-react';
-import { artworks } from '../data/artworks';
+import { useArtworkDetail } from '../utils/useArtworks';
 import { artistConfig } from '../data/config';
 import { getArtworkImage } from '../utils/assets';
+import { formatUsdPrice } from '../utils/formatPrice';
 import Frame from '../components/Frame';
 import Button from '../components/Button';
 import Divider from '../components/Divider';
@@ -16,7 +17,15 @@ import Divider from '../components/Divider';
  */
 const Artwork = () => {
   const { id } = useParams();
-  const artwork = artworks.find(art => art.id === id);
+  const { artwork, categoryArtworks, loading } = useArtworkDetail(id);
+
+  if (loading && !artwork) {
+    return (
+      <div className="min-h-[70vh] bg-theme-bg text-theme-text flex flex-col justify-center items-center text-center px-6">
+        <p className="font-sans text-xs tracking-widest uppercase text-theme-text-muted">Loading Exhibit...</p>
+      </div>
+    );
+  }
 
   if (!artwork) {
     return (
@@ -31,16 +40,15 @@ const Artwork = () => {
   }
 
   // Resolve current category list for previous/next walks
-  const categoryArtworks = artworks.filter(art => art.category === artwork.category);
   const currentIndex = categoryArtworks.findIndex(art => art.id === artwork.id);
 
-  const prevArtwork = categoryArtworks[(currentIndex - 1 + categoryArtworks.length) % categoryArtworks.length];
-  const nextArtwork = categoryArtworks[(currentIndex + 1) % categoryArtworks.length];
+  const prevArtwork = categoryArtworks.length > 0 ? categoryArtworks[(currentIndex - 1 + categoryArtworks.length) % categoryArtworks.length] : artwork;
+  const nextArtwork = categoryArtworks.length > 0 ? categoryArtworks[(currentIndex + 1) % categoryArtworks.length] : artwork;
 
   // Resolve related works (up to 3 other items in same category, excluding active one)
   const relatedArtworks = categoryArtworks.filter(art => art.id !== artwork.id).slice(0, 3);
 
-  const resolvedImg = getArtworkImage(artwork.localPath, artwork.placeholderUrl);
+  const resolvedImg = getArtworkImage(artwork.localPath, artwork.imageUrl || artwork.placeholderUrl);
 
   return (
     <div className="w-full bg-theme-bg text-theme-text pt-32 pb-24 px-6 md:px-12 text-left transition-colors duration-500">
@@ -118,10 +126,10 @@ const Artwork = () => {
                 <span className="text-theme-text font-semibold">{artwork.dimensions}</span>
               </div>
             )}
-            {artwork.price && (
+            {formatUsdPrice(artwork.price) && (
               <div className="flex justify-between items-center">
                 <span className="text-theme-text-muted font-medium">Price</span>
-                <span className="text-theme-text font-semibold">{artwork.price}</span>
+                <span className="text-theme-text font-semibold">{formatUsdPrice(artwork.price)}</span>
               </div>
             )}
             {artwork.status && (
@@ -179,7 +187,7 @@ const Artwork = () => {
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
             {relatedArtworks.map(art => {
-              const relatedImg = getArtworkImage(art.localPath, art.placeholderUrl);
+              const relatedImg = getArtworkImage(art.localPath, art.imageUrl || art.placeholderUrl);
               return (
                 <div key={art.id} className="flex flex-col group text-left">
                   <Link to={`/artwork/${art.id}`} className="block relative mb-4">

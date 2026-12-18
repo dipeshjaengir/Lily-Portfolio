@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useTheme } from '../utils/ThemeContext';
+import { getArtworkImage } from '../utils/assets';
 
 /**
  * Handcrafted Premium Lightbox Component.
@@ -37,7 +38,7 @@ const Lightbox = ({
   if (!activeArtwork) return null;
 
   const currentIndex = artworkList.findIndex(art => art.id === activeArtwork.id);
-  const resolvedImg = activeArtwork.url || activeArtwork.localPath || activeArtwork.placeholderUrl;
+  const resolvedImg = activeArtwork.imageUrl || activeArtwork.url || getArtworkImage(activeArtwork.localPath, activeArtwork.imageUrl) || activeArtwork.localPath || activeArtwork.placeholderUrl;
 
   const handlePrev = () => {
     if (artworkList.length <= 1) return;

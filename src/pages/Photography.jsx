@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { getPhotographyAssets } from '../utils/assets';
+import { useArtworks } from '../utils/useArtworks';
 import { SHOW_TEMPORARY_PLACEHOLDERS } from '../data/photographyPlaceholders';
 import Lightbox from '../components/Lightbox';
 import { AlertCircle } from 'lucide-react';
@@ -15,13 +15,11 @@ import GalleryCard from '../components/GalleryCard';
  */
 const Photography = () => {
   const [activePhoto, setActivePhoto] = useState(null);
-  const [photoList, setPhotoList] = useState([]);
-
-  // Fetch photography assets dynamically
-  useEffect(() => {
-    const assets = getPhotographyAssets();
-    setPhotoList(assets);
-  }, []);
+  const { artworks: rawPhotos } = useArtworks({ category: 'photography' });
+  const photoList = rawPhotos.map((p) => ({
+    ...p,
+    url: p.imageUrl || p.url,
+  }));
 
   return (
     <div className="w-full bg-theme-bg text-theme-text pt-32 pb-24 px-6 md:px-12 transition-colors duration-500">
@@ -38,7 +36,7 @@ const Photography = () => {
         />
 
         {/* Development Mode Status (Discreetly isolated info box) */}
-        {SHOW_TEMPORARY_PLACEHOLDERS && photoList.some(p => !p.isLocal) && (
+        {SHOW_TEMPORARY_PLACEHOLDERS && photoList.some(p => !p.isLocal && !p.imageUrl) && (
           <div className="mb-12 p-4 bg-theme-bg-surface border border-theme-border max-w-2xl text-[10px] font-sans tracking-widest uppercase opacity-75 flex items-center gap-3">
             <AlertCircle size={14} className="text-theme-text-muted" />
             <span>DEVELOPMENT MODE: SHOWING PLACEHOLDERS. PLACE IMAGES IN `/src/assets/artworks/photography/` TO UPDATE</span>

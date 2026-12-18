@@ -1,0 +1,41 @@
+import mongoose from 'mongoose';
+
+let cached = global._mongooseCache;
+if (!cached) {
+  cached = global._mongooseCache = { conn: null, promise: null };
+}
+
+/**
+ * Connects to MongoDB Atlas (LilyPortfolioDB) using connection caching
+ * so Vercel serverless invocations reuse existing connections safely.
+ */
+export async function connectDB() {
+  if (cached.conn && mongoose.connection.readyState === 1) {
+    return cached.conn;
+  }
+
+  const uri = process.env.MONGODB_URI;
+  const dbName = process.env.DB_NAME || 'LilyPortfolioDB';
+
+  if (!uri) {
+    throw new Error('MONGODB_URI environment variable is not configured.');
+  }
+
+  if (!cached.promise) {
+    cached.promise = mongoose
+      .connect(uri, {
+        dbName,
+        bufferCommands: false,
+        maxPoolSize: 10,
+        serverSelectionTimeoutMS: 10000,
+      })
+      .then((mongooseInstance) => mongooseInstance)
+      .catch((err) => {
+        cached.promise = null;
+        throw err;
+      });
+  }
+
+  cached.conn = await cached.promise;
+  return cached.conn;
+}

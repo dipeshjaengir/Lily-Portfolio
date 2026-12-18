@@ -1,28 +1,33 @@
 import React, { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import Lenis from 'lenis';
 
 /**
  * Global smooth scrolling wrapper using official Lenis Core.
- * Manages requestAnimationFrame updates and smooth scrolling physics.
+ * Disabled on /admin routes so native modal and form scrolling works cleanly.
  */
 const SmoothScroll = ({ children }) => {
   const lenisRef = useRef(null);
+  const { pathname } = useLocation();
+  const isAdminRoute = pathname.startsWith('/admin');
 
   useEffect(() => {
-    // Initialize Lenis with refined premium parameters
+    if (isAdminRoute) {
+      return undefined;
+    }
+
     const lenis = new Lenis({
       duration: 1.1,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // Premium exponential easing
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       orientation: 'vertical',
       gestureOrientation: 'vertical',
       smoothWheel: true,
-      smoothTouch: false, // Preserve native scroll physics for touch devices
+      smoothTouch: false,
       wheelMultiplier: 1.05,
     });
 
     lenisRef.current = lenis;
 
-    // Bind scroll raf loop
     let rafId;
     const raf = (time) => {
       lenis.raf(time);
@@ -31,12 +36,12 @@ const SmoothScroll = ({ children }) => {
 
     rafId = requestAnimationFrame(raf);
 
-    // Clean up instances
     return () => {
       cancelAnimationFrame(rafId);
       lenis.destroy();
+      lenisRef.current = null;
     };
-  }, []);
+  }, [isAdminRoute]);
 
   return <>{children}</>;
 };

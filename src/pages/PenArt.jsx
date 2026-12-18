@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { artworks } from '../data/artworks';
+import { useArtworks } from '../utils/useArtworks';
 import { getArtworkImage } from '../utils/assets';
 import Lightbox from '../components/Lightbox';
 import SectionHeader from '../components/SectionHeader';
@@ -16,7 +16,7 @@ const PenArt = () => {
   const [activeArtwork, setActiveArtwork] = useState(null);
 
   // Filter artworks in 'pen-art' category
-  const penArtworks = artworks.filter(art => art.category === 'pen-art');
+  const { artworks: penArtworks } = useArtworks({ category: 'pen-art' });
 
   return (
     <div className="w-full bg-theme-bg text-theme-text pt-32 pb-24 px-6 md:px-12 relative notebook-grid transition-colors duration-500">
@@ -40,7 +40,7 @@ const PenArt = () => {
           {/* Standardized Gallery Grid and Cards */}
           <GalleryGrid>
             {penArtworks.map((art) => {
-              const resolvedImg = getArtworkImage(art.localPath, art.placeholderUrl);
+              const resolvedImg = getArtworkImage(art.localPath, art.imageUrl || art.placeholderUrl);
 
               return (
                 <GalleryCard

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -9,16 +9,18 @@ import SmoothScroll from './components/SmoothScroll';
 import { ThemeProvider } from './utils/ThemeContext';
 import Logo from './components/Logo';
 
-// Exhibition Rooms (Pages)
+// Exhibition Rooms (Home eager for fast LCP; secondary & admin routes code-split)
 import Home from './pages/Home';
-import Paintings from './pages/Paintings';
-import Photography from './pages/Photography';
-import PenArt from './pages/PenArt';
-import Archive from './pages/Archive';
-import About from './pages/About';
-import Contact from './pages/Contact';
-import Artwork from './pages/Artwork';
-import NotFound from './pages/NotFound';
+const Paintings = lazy(() => import('./pages/Paintings'));
+const Photography = lazy(() => import('./pages/Photography'));
+const PenArt = lazy(() => import('./pages/PenArt'));
+const Archive = lazy(() => import('./pages/Archive'));
+const About = lazy(() => import('./pages/About'));
+const Contact = lazy(() => import('./pages/Contact'));
+const Artwork = lazy(() => import('./pages/Artwork'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminSetup = lazy(() => import('./pages/admin/AdminSetup'));
 
 /**
  * Reset scroll context on page navigation.
@@ -70,7 +72,8 @@ const Preloader = ({ onComplete }) => {
 };
 
 function App() {
-  const [loading, setLoading] = useState(true);
+  const isAdminPath = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+  const [loading, setLoading] = useState(!isAdminPath);
 
   // Manage body cursor-active state once loaded
   useEffect(() => {
@@ -96,20 +99,26 @@ function App() {
               <ScrollRestoration />
 
               {/* Application Routes */}
-              <Routes>
-                <Route element={<MainLayout />}>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/paintings" element={<Paintings />} />
-                  <Route path="/photography" element={<Photography />} />
-                  <Route path="/pen-art" element={<PenArt />} />
-                  <Route path="/archive" element={<Archive />} />
-                  <Route path="/about" element={<About />} />
-                  <Route path="/contact" element={<Contact />} />
-                  <Route path="/artwork/:id" element={<Artwork />} />
-                  {/* 404 handler inside main layout to preserve navbar & footer if desired */}
-                  <Route path="*" element={<NotFound />} />
-                </Route>
-              </Routes>
+              <Suspense fallback={<div className="min-h-screen bg-theme-bg" />}>
+                <Routes>
+                  {/* Separate Studio Admin Routes (Isolated from public navbar & footer) */}
+                  <Route path="/admin" element={<AdminDashboard />} />
+                  <Route path="/admin/setup" element={<AdminSetup />} />
+
+                  <Route element={<MainLayout />}>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/paintings" element={<Paintings />} />
+                    <Route path="/photography" element={<Photography />} />
+                    <Route path="/pen-art" element={<PenArt />} />
+                    <Route path="/archive" element={<Archive />} />
+                    <Route path="/about" element={<About />} />
+                    <Route path="/contact" element={<Contact />} />
+                    <Route path="/artwork/:id" element={<Artwork />} />
+                    {/* 404 handler inside main layout to preserve navbar & footer if desired */}
+                    <Route path="*" element={<NotFound />} />
+                  </Route>
+                </Routes>
+              </Suspense>
             </SmoothScroll>
           )}
         </BrowserRouter>
