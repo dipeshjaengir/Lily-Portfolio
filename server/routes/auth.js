@@ -8,6 +8,7 @@ import {
   ADMIN_COOKIE_NAME,
   getCookieOptions,
   getJwtSecret,
+  isAllowedAdminEmail,
   requireAdmin,
   signAdminToken,
 } from '../middleware/auth.js';
@@ -22,10 +23,6 @@ router.use((_req, res, next) => {
 
 function hashToken(rawToken) {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
-}
-
-function getAllowedAdminEmail() {
-  return (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 }
 
 /**
@@ -66,7 +63,7 @@ router.get('/setup-status', authLimiter, async (req, res, next) => {
 /**
  * POST /api/auth/setup
  * One-time admin password setup using a valid setup token.
- * Only the configured ADMIN_EMAIL is permitted.
+ * Only authorized admin emails are permitted.
  */
 router.post('/setup', authLimiter, async (req, res, next) => {
   try {
@@ -74,16 +71,11 @@ router.post('/setup', authLimiter, async (req, res, next) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
 
-    const allowedEmail = getAllowedAdminEmail();
-    if (!allowedEmail) {
-      return res.status(500).json({ error: 'ADMIN_EMAIL is not configured on the server.' });
-    }
-
     if (!rawToken || rawToken.length < 32) {
       return res.status(400).json({ error: 'Invalid setup token.' });
     }
 
-    if (email !== allowedEmail) {
+    if (!isAllowedAdminEmail(email)) {
       return res.status(403).json({ error: 'Unauthorized admin email address.' });
     }
 
@@ -94,7 +86,7 @@ router.post('/setup', authLimiter, async (req, res, next) => {
     const tokenHash = hashToken(rawToken);
     const tokenDoc = await SetupToken.findOne({
       tokenHash,
-      email: allowedEmail,
+      email,
       usedAt: null,
       expiresAt: { $gt: new Date() },
     });
@@ -108,10 +100,10 @@ router.post('/setup', authLimiter, async (req, res, next) => {
     const passwordHash = await bcrypt.hash(password, 12);
 
     const admin = await Admin.findOneAndUpdate(
-      { email: allowedEmail },
+      { email },
       {
         $set: {
-          email: allowedEmail,
+          email,
           passwordHash,
           role: 'admin',
           lastLoginAt: new Date(),
@@ -121,9 +113,9 @@ router.post('/setup', authLimiter, async (req, res, next) => {
       { upsert: true, new: true }
     );
 
-    // Mark this token used and invalidate any other pending setup tokens
+    // Mark this token used and invalidate any other pending setup tokens for this email
     await SetupToken.updateMany(
-      { email: allowedEmail, usedAt: null },
+      { email, usedAt: null },
       { $set: { usedAt: new Date() } }
     );
 
@@ -155,8 +147,7 @@ router.post('/login', authLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const allowedEmail = getAllowedAdminEmail();
-    if (allowedEmail && email !== allowedEmail) {
+    if (!isAllowedAdminEmail(email)) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
 
