@@ -15,6 +15,9 @@ import {
   ArrowDown,
   Search,
   Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { formatUsdPrice } from '../../utils/formatPrice';
 
@@ -69,6 +72,18 @@ const AdminDashboard = () => {
   // Delete confirmation state
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Change password modal state
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwSuccess, setPwSuccess] = useState('');
+  const [changingPw, setChangingPw] = useState(false);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -156,6 +171,80 @@ const AdminDashboard = () => {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     setAdmin(null);
     setArtworks([]);
+  };
+
+  const openChangePasswordModal = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setShowCurrentPw(false);
+    setShowNewPw(false);
+    setShowConfirmPw(false);
+    setPwError('');
+    setPwSuccess('');
+    setPwModalOpen(true);
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (changingPw) return;
+    setPwError('');
+    setPwSuccess('');
+
+    if (!currentPassword || !newPassword || !confirmNewPassword) {
+      setPwError('All three password fields are required.');
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setPwError('New password must be at least 8 characters long.');
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setPwError('New password and confirmation do not match.');
+      return;
+    }
+
+    if (currentPassword === newPassword) {
+      setPwError('New password must be different from your current password.');
+      return;
+    }
+
+    setChangingPw(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+          confirmPassword: confirmNewPassword,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setPwError(data.error || 'Could not update password.');
+        setChangingPw(false);
+        return;
+      }
+
+      setPwSuccess(data.message || 'Password updated. Please sign in again.');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setTimeout(() => {
+        setPwModalOpen(false);
+        setAdmin(null);
+        setArtworks([]);
+      }, 1400);
+    } catch {
+      setPwError('Network error while updating password.');
+    } finally {
+      setChangingPw(false);
+    }
   };
 
   const openAddModal = () => {
@@ -467,7 +556,7 @@ const AdminDashboard = () => {
             <p className="text-xs text-white/60 mt-0.5">{admin.email}</p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               to="/"
               target="_blank"
@@ -475,6 +564,12 @@ const AdminDashboard = () => {
             >
               View Site <ExternalLink size={12} />
             </Link>
+            <button
+              onClick={openChangePasswordModal}
+              className="px-4 py-2 border border-white/15 text-[10px] tracking-[0.2em] uppercase text-white/80 hover:text-[#d4af37] hover:border-[#d4af37]/40 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <KeyRound size={12} /> Change Password
+            </button>
             <button
               onClick={handleLogout}
               className="px-4 py-2 border border-white/15 text-[10px] tracking-[0.2em] uppercase text-white/80 hover:text-red-300 hover:border-red-400/40 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
@@ -911,6 +1006,136 @@ const AdminDashboard = () => {
                   className="px-6 py-2.5 bg-[#d4af37] hover:bg-[#e5c158] text-black font-semibold text-xs uppercase tracking-widest cursor-pointer disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : editingArtwork ? 'Save Changes' : 'Upload Artwork'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {pwModalOpen && (
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-[#141414] border border-white/15 w-full max-w-md p-6 md:p-8 shadow-2xl">
+            <div className="flex justify-between items-center mb-6 pb-4 border-b border-white/10">
+              <div>
+                <h2 className="font-serif text-xl uppercase tracking-wide">Change Password</h2>
+                <p className="text-[11px] text-white/50 mt-0.5">{admin.email}</p>
+              </div>
+              <button
+                onClick={() => setPwModalOpen(false)}
+                className="text-white/50 hover:text-white p-1 cursor-pointer"
+                aria-label="Close change password modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <div>
+                <label className="block text-[10px] tracking-[0.25em] uppercase text-white/50 mb-1.5">
+                  Current Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showCurrentPw ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                    className="w-full bg-black/60 border border-white/15 pl-3.5 pr-10 py-2.5 text-sm text-white focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPw((v) => !v)}
+                    aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white cursor-pointer"
+                  >
+                    {showCurrentPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] tracking-[0.25em] uppercase text-white/50 mb-1.5">
+                  New Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNewPw ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className="w-full bg-black/60 border border-white/15 pl-3.5 pr-10 py-2.5 text-sm text-white focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw((v) => !v)}
+                    aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white cursor-pointer"
+                  >
+                    {showNewPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] tracking-[0.25em] uppercase text-white/50 mb-1.5">
+                  Confirm New Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPw ? 'text' : 'password'}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    className="w-full bg-black/60 border border-white/15 pl-3.5 pr-10 py-2.5 text-sm text-white focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPw((v) => !v)}
+                    aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 hover:text-white cursor-pointer"
+                  >
+                    {showConfirmPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+
+              {pwError && (
+                <div className="p-3 bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+                  {pwError}
+                </div>
+              )}
+
+              {pwSuccess && (
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
+                  {pwSuccess}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPwModalOpen(false)}
+                  disabled={changingPw}
+                  className="px-4 py-2 border border-white/15 text-xs uppercase tracking-widest text-white/70 hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={changingPw}
+                  className="px-5 py-2 bg-[#d4af37] hover:bg-[#e5c158] text-black font-semibold text-xs uppercase tracking-widest cursor-pointer disabled:opacity-50"
+                >
+                  {changingPw ? 'Updating...' : 'Update Password'}
                 </button>
               </div>
             </form>
