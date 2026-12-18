@@ -58,6 +58,7 @@ export function uploadBufferToCloudinary(buffer, options = {}) {
       use_filename: true,
       unique_filename: options.unique_filename !== undefined ? options.unique_filename : true,
       overwrite: Boolean(options.overwrite),
+      timeout: 30000,
     };
 
     if (options.public_id) {

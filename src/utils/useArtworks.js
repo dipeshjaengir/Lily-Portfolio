@@ -3,21 +3,81 @@ import { artworks as fallbackArtworks } from '../data/artworks';
 import { getPhotographyAssets } from './assets';
 
 const CACHE_TTL_MS = 60 * 1000;
+const SYNC_CHANNEL_NAME = 'lily_artworks_sync';
+const SYNC_STORAGE_KEY = 'lily_artworks_sync_event';
+
 const responseCache = new Map();
 const inflightRequests = new Map();
+const localSubscribers = new Set();
 
-async function cachedFetchJson(url) {
+let syncChannel = null;
+if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+  syncChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+  syncChannel.onmessage = (event) => {
+    if (event?.data) {
+      handleSyncEvent(event.data);
+    }
+  };
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === SYNC_STORAGE_KEY && e.newValue) {
+      try {
+        handleSyncEvent(JSON.parse(e.newValue));
+      } catch {
+        // ignore malformed storage event
+      }
+    }
+  });
+}
+
+function handleSyncEvent(payload) {
+  responseCache.clear();
+  for (const cb of localSubscribers) {
+    cb(payload);
+  }
+}
+
+/**
+ * Invalidates local cache and notifies all open tabs/components immediately
+ * when an artwork is created, edited, deleted, or reordered.
+ */
+export function broadcastArtworkChange(payload) {
+  handleSyncEvent(payload);
+  if (syncChannel) {
+    try {
+      syncChannel.postMessage(payload);
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(
+        SYNC_STORAGE_KEY,
+        JSON.stringify({ ...payload, ts: Date.now() })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+}
+
+async function cachedFetchJson(url, { bypassCache = false } = {}) {
   const now = Date.now();
-  const cached = responseCache.get(url);
-  if (cached && now - cached.timestamp < CACHE_TTL_MS) {
-    return cached.data;
+  if (!bypassCache) {
+    const cached = responseCache.get(url);
+    if (cached && now - cached.timestamp < CACHE_TTL_MS) {
+      return cached.data;
+    }
   }
 
-  if (inflightRequests.has(url)) {
+  if (!bypassCache && inflightRequests.has(url)) {
     return inflightRequests.get(url);
   }
 
-  const promise = fetch(url)
+  const promise = fetch(url, bypassCache ? { cache: 'no-store' } : undefined)
     .then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -33,8 +93,8 @@ async function cachedFetchJson(url) {
 }
 
 /**
- * Fetches dynamic artworks from MongoDB via /api/artworks with 60s client caching
- * and in-flight request deduplication.
+ * Fetches dynamic artworks from MongoDB via /api/artworks with client caching,
+ * request deduplication, and real-time invalidation across tabs.
  */
 export function useArtworks({ category, featured, excludeCategory } = {}) {
   const getInitialFallback = () => {
@@ -61,21 +121,24 @@ export function useArtworks({ category, featured, excludeCategory } = {}) {
   useEffect(() => {
     let active = true;
 
-    async function load() {
+    const params = new URLSearchParams();
+    if (category) params.set('category', category);
+    if (excludeCategory) params.set('excludeCategory', excludeCategory);
+    if (featured !== undefined) params.set('featured', String(featured));
+    const query = params.toString();
+    const apiUrl = `/api/artworks${query ? `?${query}` : ''}`;
+
+    async function load(bypassCache = false) {
       setLoading(true);
       setError(null);
       try {
-        const params = new URLSearchParams();
-        if (category) params.set('category', category);
-        if (excludeCategory) params.set('excludeCategory', excludeCategory);
-        if (featured !== undefined) params.set('featured', String(featured));
-
-        const query = params.toString();
-        const data = await cachedFetchJson(`/api/artworks${query ? `?${query}` : ''}`);
+        const data = await cachedFetchJson(apiUrl, { bypassCache });
         if (!active) return;
 
         if (Array.isArray(data.artworks) && data.artworks.length > 0) {
           setItems(data.artworks);
+        } else if (Array.isArray(data.artworks) && data.artworks.length === 0) {
+          setItems([]);
         } else {
           setItems(getInitialFallback());
         }
@@ -88,9 +151,32 @@ export function useArtworks({ category, featured, excludeCategory } = {}) {
       }
     }
 
-    load();
+    const onSync = (event) => {
+      if (!active || !event) return;
+      // Apply immediate optimistic state update before background re-fetch
+      if (event.type === 'create' && event.artwork) {
+        const art = event.artwork;
+        const matchesCat = !category || art.category === category;
+        const matchesExclude = !excludeCategory || art.category !== excludeCategory;
+        const matchesFeatured = featured === undefined || Boolean(art.featured) === featured;
+        if (matchesCat && matchesExclude && matchesFeatured) {
+          setItems((prev) => [art, ...prev.filter((p) => p.id !== art.id)]);
+        }
+      } else if (event.type === 'update' && event.artwork) {
+        const art = event.artwork;
+        setItems((prev) => prev.map((p) => (p.id === art.id ? art : p)));
+      } else if (event.type === 'delete' && event.id) {
+        setItems((prev) => prev.filter((p) => p.id !== event.id));
+      }
+      load(true);
+    };
+
+    localSubscribers.add(onSync);
+    load(false);
+
     return () => {
       active = false;
+      localSubscribers.delete(onSync);
     };
   }, [category, featured, excludeCategory]);
 
@@ -113,16 +199,19 @@ export function useArtworkDetail(id) {
   useEffect(() => {
     let active = true;
 
-    async function load() {
+    async function load(bypassCache = false) {
       setLoading(true);
       try {
-        const data = await cachedFetchJson(`/api/artworks/${encodeURIComponent(id)}`);
+        const data = await cachedFetchJson(`/api/artworks/${encodeURIComponent(id)}`, {
+          bypassCache,
+        });
         if (!active || !data.artwork) return;
 
         setArtwork(data.artwork);
 
         const catData = await cachedFetchJson(
-          `/api/artworks?category=${encodeURIComponent(data.artwork.category)}`
+          `/api/artworks?category=${encodeURIComponent(data.artwork.category)}`,
+          { bypassCache }
         );
         if (active && Array.isArray(catData.artworks)) {
           setCategoryArtworks(catData.artworks);
@@ -140,9 +229,16 @@ export function useArtworkDetail(id) {
       }
     }
 
-    if (id) load();
+    const onSync = () => {
+      if (active && id) load(true);
+    };
+
+    localSubscribers.add(onSync);
+    if (id) load(false);
+
     return () => {
       active = false;
+      localSubscribers.delete(onSync);
     };
   }, [id]);
 

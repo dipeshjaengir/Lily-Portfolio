@@ -101,14 +101,20 @@ router.get('/', async (req, res, next) => {
     let artworks;
     if (normalizedCat) {
       const Model = getModelForCategory(normalizedCat);
-      artworks = await Model.find(filter)
-        .select('-cloudinaryPublicId')
-        .sort({ displayOrder: 1, createdAt: -1 });
+      const docs = await Model.find(filter)
+        .select('-cloudinaryPublicId -__v')
+        .sort({ displayOrder: 1, createdAt: -1 })
+        .lean();
+      artworks = docs.map((doc) => ({
+        ...doc,
+        id: doc.slug || doc._id.toString(),
+        mongoId: doc._id.toString(),
+      }));
     } else {
-      artworks = await queryAllCollections(filter, '-cloudinaryPublicId');
+      artworks = await queryAllCollections(filter, '-cloudinaryPublicId -__v');
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
     res.json({ artworks });
   } catch (err) {
     next(err);
@@ -193,7 +199,7 @@ router.get('/:id', async (req, res, next) => {
     }
     const safeArtwork = artwork.toJSON();
     delete safeArtwork.cloudinaryPublicId;
-    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
     res.json({ artwork: safeArtwork });
   } catch (err) {
     next(err);
@@ -239,16 +245,16 @@ router.post(
       const title = normalizeOptionalString(req.body.title);
       const slug = generateSlug(title, category);
 
-      // Upload original image to lily_portfolio/<CategoryFolder>
-      const uploadResult = await uploadBufferToCloudinary(req.file.buffer, {
-        category,
-        public_id: slug,
-        unique_filename: true,
-      });
+      // Run Cloudinary upload and top-displayOrder lookup in parallel to eliminate sequential DB latency
+      const [uploadResult, firstInCat] = await Promise.all([
+        uploadBufferToCloudinary(req.file.buffer, {
+          category,
+          public_id: slug,
+          unique_filename: true,
+        }),
+        TargetModel.findOne().sort({ displayOrder: 1 }).select('displayOrder').lean(),
+      ]);
       uploadedPublicId = uploadResult.public_id;
-
-      // Automatically place newly uploaded artwork at the TOP of its category
-      const firstInCat = await TargetModel.findOne().sort({ displayOrder: 1 });
       const displayOrder = firstInCat ? (firstInCat.displayOrder ?? 0) - 1 : 0;
 
       const featured =

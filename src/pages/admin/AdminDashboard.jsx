@@ -20,6 +20,8 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { formatUsdPrice } from '../../utils/formatPrice';
+import { broadcastArtworkChange } from '../../utils/useArtworks';
+import { optimizeCloudinaryUrl } from '../../utils/assets';
 
 const CATEGORIES = [
   { value: 'paintings', label: 'Paintings' },
@@ -67,7 +69,50 @@ const AdminDashboard = () => {
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState('');
   const [formError, setFormError] = useState('');
+
+  const computeLocalStats = (list) => {
+    const sold = list.filter((a) => a.status === 'Sold' || a.isSold).length;
+    const available = list.filter(
+      (a) => a.status === 'For Sale' || a.status === 'Available'
+    ).length;
+    const recentUploads = [...list]
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+      .slice(0, 5);
+    return { total: list.length, available, sold, recentUploads };
+  };
+
+  const uploadFormDataWithProgress = (url, method, formPayload) =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, url, true);
+      xhr.withCredentials = true;
+      xhr.timeout = 35000;
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          const pct = Math.min(95, Math.round((ev.loaded / ev.total) * 90));
+          setUploadProgress(pct);
+          setUploadStage(pct >= 90 ? 'Saving to Cloudinary & MongoDB...' : `Uploading image (${pct}%)...`);
+        }
+      };
+
+      xhr.onload = () => {
+        setUploadProgress(100);
+        try {
+          const json = JSON.parse(xhr.responseText || '{}');
+          resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data: json });
+        } catch {
+          reject(new Error('Invalid server response.'));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Network error during upload.'));
+      xhr.ontimeout = () => reject(new Error('Upload timed out. Please try again.'));
+      xhr.send(formPayload);
+    });
 
   // Delete confirmation state
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -248,15 +293,23 @@ const AdminDashboard = () => {
   };
 
   const openAddModal = () => {
+    if (imagePreview && imagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
     setEditingArtwork(null);
     setFormData(EMPTY_FORM);
     setImageFile(null);
     setImagePreview('');
+    setUploadProgress(0);
+    setUploadStage('');
     setFormError('');
     setModalOpen(true);
   };
 
   const openEditModal = (art) => {
+    if (imagePreview && imagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
     setEditingArtwork(art);
     const numericPrice =
       art.price !== null && art.price !== undefined && art.price !== ''
@@ -276,6 +329,8 @@ const AdminDashboard = () => {
     });
     setImageFile(null);
     setImagePreview(art.imageUrl || '');
+    setUploadProgress(0);
+    setUploadStage('');
     setFormError('');
     setModalOpen(true);
   };
@@ -292,6 +347,9 @@ const AdminDashboard = () => {
       setFormError('Image exceeds the 4.5 MB limit.');
       return;
     }
+    if (imagePreview && imagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
     setFormError('');
     setImageFile(file);
     setImagePreview(URL.createObjectURL(file));
@@ -299,6 +357,7 @@ const AdminDashboard = () => {
 
   const handleSaveArtwork = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setFormError('');
 
     if (!editingArtwork && !imageFile) {
@@ -307,6 +366,9 @@ const AdminDashboard = () => {
     }
 
     setSaving(true);
+    setUploadProgress(imageFile ? 5 : 50);
+    setUploadStage(imageFile ? 'Preparing upload...' : 'Saving changes...');
+
     try {
       const payload = new FormData();
       payload.append('title', formData.title);
@@ -330,26 +392,42 @@ const AdminDashboard = () => {
         : '/api/artworks';
       const method = editingArtwork ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
-        method,
-        credentials: 'include',
-        body: payload,
-      });
-      const data = await res.json();
+      const { ok, data } = await uploadFormDataWithProgress(url, method, payload);
 
-      if (!res.ok) {
+      if (!ok) {
         setFormError(data.error || 'Failed to save artwork.');
         setSaving(false);
+        setUploadProgress(0);
+        setUploadStage('');
         return;
       }
 
+      const savedArt = data.artwork;
+      if (savedArt) {
+        setArtworks((prev) => {
+          const next = editingArtwork
+            ? prev.map((item) => (item.id === savedArt.id || item.id === editingArtwork.id ? savedArt : item))
+            : [savedArt, ...prev];
+          setStats(computeLocalStats(next));
+          return next;
+        });
+        broadcastArtworkChange({
+          type: editingArtwork ? 'update' : 'create',
+          artwork: savedArt,
+        });
+      }
+
+      if (imagePreview && imagePreview.startsWith('blob:')) {
+        URL.revokeObjectURL(imagePreview);
+      }
       setModalOpen(false);
       showToast(editingArtwork ? 'Artwork updated.' : 'Artwork uploaded to gallery.');
-      await fetchDashboardData();
-    } catch {
-      setFormError('Network error while saving artwork.');
+    } catch (err) {
+      setFormError(err?.message || 'Network error while saving artwork.');
     } finally {
       setSaving(false);
+      setUploadProgress(0);
+      setUploadStage('');
     }
   };
 
@@ -411,9 +489,15 @@ const AdminDashboard = () => {
         credentials: 'include',
       });
       if (res.ok) {
+        const deletedId = deleteTarget.id;
+        setArtworks((prev) => {
+          const next = prev.filter((a) => a.id !== deletedId);
+          setStats(computeLocalStats(next));
+          return next;
+        });
+        broadcastArtworkChange({ type: 'delete', id: deletedId });
         showToast('Artwork permanently deleted.');
         setDeleteTarget(null);
-        await fetchDashboardData();
       } else {
         const data = await res.json();
         showToast(data.error || 'Failed to delete artwork.', 'error');
@@ -704,8 +788,10 @@ const AdminDashboard = () => {
                 <div className="flex gap-4">
                   <div className="w-24 h-28 bg-black/60 border border-white/10 flex-shrink-0 overflow-hidden flex items-center justify-center">
                     <img
-                      src={art.imageUrl}
+                      src={optimizeCloudinaryUrl(art.imageUrl, { width: 320 })}
                       alt={art.title || art.id}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -984,6 +1070,21 @@ const AdminDashboard = () => {
                   className="w-full bg-black/60 border border-white/15 px-3.5 py-2.5 text-sm text-white focus:border-[#d4af37] focus:outline-none"
                 />
               </div>
+
+              {saving && (
+                <div className="space-y-2 pt-1">
+                  <div className="flex justify-between text-[10px] tracking-widest uppercase text-[#d4af37]">
+                    <span>{uploadStage || 'Processing...'}</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-[#d4af37] transition-all duration-200"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {formError && (
                 <div className="p-3 bg-red-500/10 border border-red-500/30 text-xs text-red-300">

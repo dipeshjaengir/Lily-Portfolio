@@ -48,7 +48,7 @@ const Artwork = () => {
   // Resolve related works (up to 3 other items in same category, excluding active one)
   const relatedArtworks = categoryArtworks.filter(art => art.id !== artwork.id).slice(0, 3);
 
-  const resolvedImg = getArtworkImage(artwork.localPath, artwork.imageUrl || artwork.placeholderUrl);
+  const resolvedImg = getArtworkImage(artwork.localPath, artwork.imageUrl || artwork.placeholderUrl, { width: null });
 
   return (
     <div className="w-full bg-theme-bg text-theme-text pt-32 pb-24 px-6 md:px-12 text-left transition-colors duration-500">

@@ -167,11 +167,17 @@ export async function queryAllCollections(filter = {}, selectFields = '') {
   const results = await Promise.all(
     ALL_CATEGORY_MODELS.map((Model) => {
       const q = Model.find(filter).sort({ displayOrder: 1, createdAt: -1 });
-      return selectFields ? q.select(selectFields) : q;
+      if (selectFields) q.select(selectFields);
+      return q.lean();
     })
   );
   return results
     .flat()
+    .map((doc) => ({
+      ...doc,
+      id: doc.slug || doc._id.toString(),
+      mongoId: doc._id.toString(),
+    }))
     .sort((a, b) => {
       const orderDiff = (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
       if (orderDiff !== 0) return orderDiff;

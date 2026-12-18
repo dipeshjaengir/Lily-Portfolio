@@ -38,7 +38,12 @@ const Lightbox = ({
   if (!activeArtwork) return null;
 
   const currentIndex = artworkList.findIndex(art => art.id === activeArtwork.id);
-  const resolvedImg = activeArtwork.imageUrl || activeArtwork.url || getArtworkImage(activeArtwork.localPath, activeArtwork.imageUrl) || activeArtwork.localPath || activeArtwork.placeholderUrl;
+  const resolvedImg =
+    getArtworkImage(activeArtwork.localPath, activeArtwork.imageUrl || activeArtwork.url, { width: null }) ||
+    activeArtwork.imageUrl ||
+    activeArtwork.url ||
+    activeArtwork.localPath ||
+    activeArtwork.placeholderUrl;
 
   const handlePrev = () => {
     if (artworkList.length <= 1) return;
