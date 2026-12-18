@@ -36,7 +36,7 @@ async function cachedFetchJson(url) {
  * Fetches dynamic artworks from MongoDB via /api/artworks with 60s client caching
  * and in-flight request deduplication.
  */
-export function useArtworks({ category, featured } = {}) {
+export function useArtworks({ category, featured, excludeCategory } = {}) {
   const getInitialFallback = () => {
     if (category === 'photography') {
       return getPhotographyAssets();
@@ -44,6 +44,9 @@ export function useArtworks({ category, featured } = {}) {
     let list = fallbackArtworks;
     if (category) {
       list = list.filter((art) => art.category === category);
+    }
+    if (excludeCategory) {
+      list = list.filter((art) => art.category !== excludeCategory);
     }
     if (featured !== undefined) {
       list = list.filter((art) => Boolean(art.featured) === featured);
@@ -64,6 +67,7 @@ export function useArtworks({ category, featured } = {}) {
       try {
         const params = new URLSearchParams();
         if (category) params.set('category', category);
+        if (excludeCategory) params.set('excludeCategory', excludeCategory);
         if (featured !== undefined) params.set('featured', String(featured));
 
         const query = params.toString();
@@ -88,7 +92,7 @@ export function useArtworks({ category, featured } = {}) {
     return () => {
       active = false;
     };
-  }, [category, featured]);
+  }, [category, featured, excludeCategory]);
 
   return { artworks: items, loading, error };
 }

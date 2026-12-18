@@ -163,11 +163,12 @@ export async function findArtworkAcrossCollections(id) {
   return { doc: null, model: null };
 }
 
-export async function queryAllCollections(filter = {}) {
+export async function queryAllCollections(filter = {}, selectFields = '') {
   const results = await Promise.all(
-    ALL_CATEGORY_MODELS.map((Model) =>
-      Model.find(filter).sort({ displayOrder: 1, createdAt: -1 })
-    )
+    ALL_CATEGORY_MODELS.map((Model) => {
+      const q = Model.find(filter).sort({ displayOrder: 1, createdAt: -1 });
+      return selectFields ? q.select(selectFields) : q;
+    })
   );
   return results
     .flat()

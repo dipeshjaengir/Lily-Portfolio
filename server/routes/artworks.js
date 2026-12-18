@@ -62,15 +62,22 @@ function generateSlug(title, category) {
 router.get('/', async (req, res, next) => {
   try {
     const filter = {};
-    const { category, featured, status, search } = req.query;
+    const { category, excludeCategory, featured, status, search } = req.query;
 
     const normalizedCat = category ? normalizeCategory(category) : null;
     if (category && !normalizedCat) {
       return res.status(400).json({ error: 'Invalid category.' });
     }
 
+    const normalizedExclude = excludeCategory ? normalizeCategory(excludeCategory) : null;
+    if (excludeCategory && !normalizedExclude) {
+      return res.status(400).json({ error: 'Invalid excludeCategory.' });
+    }
+
     if (normalizedCat) {
       filter.category = normalizedCat;
+    } else if (normalizedExclude) {
+      filter.category = { $ne: normalizedExclude };
     }
 
     if (featured === 'true') {
@@ -94,12 +101,14 @@ router.get('/', async (req, res, next) => {
     let artworks;
     if (normalizedCat) {
       const Model = getModelForCategory(normalizedCat);
-      artworks = await Model.find(filter).sort({ displayOrder: 1, createdAt: -1 });
+      artworks = await Model.find(filter)
+        .select('-cloudinaryPublicId')
+        .sort({ displayOrder: 1, createdAt: -1 });
     } else {
-      artworks = await queryAllCollections(filter);
+      artworks = await queryAllCollections(filter, '-cloudinaryPublicId');
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
     res.json({ artworks });
   } catch (err) {
     next(err);
@@ -182,8 +191,10 @@ router.get('/:id', async (req, res, next) => {
     if (!artwork) {
       return res.status(404).json({ error: 'Artwork not found.' });
     }
-    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
-    res.json({ artwork });
+    const safeArtwork = artwork.toJSON();
+    delete safeArtwork.cloudinaryPublicId;
+    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+    res.json({ artwork: safeArtwork });
   } catch (err) {
     next(err);
   }

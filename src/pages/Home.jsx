@@ -23,7 +23,7 @@ const Home = () => {
   const isDarkTheme = theme === 'dark';
 
   // Extract featured items for Home showcase (excluding raw pen-art doodles to declutter scroll)
-  const { artworks: dynamicFeatured } = useArtworks({ featured: true });
+  const { artworks: dynamicFeatured } = useArtworks({ featured: true, excludeCategory: 'pen-art' });
   const featuredArtworks = dynamicFeatured.filter(art => art.featured && art.category !== 'pen-art');
 
   // Scroll animations for parallax effects
@@ -214,6 +214,7 @@ const Home = () => {
                   </div>
                   <Link
                     to={`/artwork/${art.id}`}
+                    aria-label={`View ${art.title || 'artwork'} details`}
                     className="p-1 rounded-full border border-black/10 dark:border-white/10 hover:border-black/40 dark:hover:border-white/40 hover:text-accent-yellow-border text-gallery-dark dark:text-white transition-all cursor-pointer"
                   >
                     <ArrowUpRight size={14} />

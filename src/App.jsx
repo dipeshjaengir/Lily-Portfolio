@@ -93,34 +93,32 @@ function App() {
             )}
           </AnimatePresence>
 
-          {!loading && (
-            <SmoothScroll>
-              {/* Scroll Restorer */}
-              <ScrollRestoration />
+          <SmoothScroll>
+            {/* Scroll Restorer */}
+            <ScrollRestoration />
 
-              {/* Application Routes */}
-              <Suspense fallback={<div className="min-h-screen bg-theme-bg" />}>
-                <Routes>
-                  {/* Separate Studio Admin Routes (Isolated from public navbar & footer) */}
-                  <Route path="/admin" element={<AdminDashboard />} />
-                  <Route path="/admin/setup" element={<AdminSetup />} />
+            {/* Application Routes */}
+            <Suspense fallback={<div className="min-h-screen bg-theme-bg" />}>
+              <Routes>
+                {/* Separate Studio Admin Routes (Isolated from public navbar & footer) */}
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/setup" element={<AdminSetup />} />
 
-                  <Route element={<MainLayout />}>
-                    <Route path="/" element={<Home />} />
-                    <Route path="/paintings" element={<Paintings />} />
-                    <Route path="/photography" element={<Photography />} />
-                    <Route path="/pen-art" element={<PenArt />} />
-                    <Route path="/archive" element={<Archive />} />
-                    <Route path="/about" element={<About />} />
-                    <Route path="/contact" element={<Contact />} />
-                    <Route path="/artwork/:id" element={<Artwork />} />
-                    {/* 404 handler inside main layout to preserve navbar & footer if desired */}
-                    <Route path="*" element={<NotFound />} />
-                  </Route>
-                </Routes>
-              </Suspense>
-            </SmoothScroll>
-          )}
+                <Route element={<MainLayout />}>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/paintings" element={<Paintings />} />
+                  <Route path="/photography" element={<Photography />} />
+                  <Route path="/pen-art" element={<PenArt />} />
+                  <Route path="/archive" element={<Archive />} />
+                  <Route path="/about" element={<About />} />
+                  <Route path="/contact" element={<Contact />} />
+                  <Route path="/artwork/:id" element={<Artwork />} />
+                  {/* 404 handler inside main layout to preserve navbar & footer if desired */}
+                  <Route path="*" element={<NotFound />} />
+                </Route>
+              </Routes>
+            </Suspense>
+          </SmoothScroll>
         </BrowserRouter>
       </ThemeProvider>
     </HelmetProvider>

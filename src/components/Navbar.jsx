@@ -60,6 +60,7 @@ const Navbar = () => {
         {/* Brand Identity */}
         <Link
           to="/"
+          aria-label="LOVEISLILY Home"
           className="cursor-pointer transition-all duration-300 hover:opacity-75 flex items-center text-inherit"
         >
           <Logo animate={false} />

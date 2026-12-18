@@ -7,11 +7,18 @@ if (!cached) {
 
 /**
  * Connects to MongoDB Atlas (LilyPortfolioDB) using connection caching
- * so Vercel serverless invocations reuse existing connections safely.
+ * so Vercel serverless invocations reuse healthy connections safely.
  */
 export async function connectDB() {
-  if (cached.conn && mongoose.connection.readyState === 1) {
+  const state = mongoose.connection.readyState;
+  if (cached.conn && state === 1) {
     return cached.conn;
+  }
+
+  // Reset stale promise if connection dropped or failed
+  if (state !== 1 && state !== 2) {
+    cached.conn = null;
+    cached.promise = null;
   }
 
   const uri = process.env.MONGODB_URI;
@@ -32,6 +39,7 @@ export async function connectDB() {
       .then((mongooseInstance) => mongooseInstance)
       .catch((err) => {
         cached.promise = null;
+        cached.conn = null;
         throw err;
       });
   }

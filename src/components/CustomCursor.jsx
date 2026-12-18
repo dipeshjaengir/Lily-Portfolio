@@ -1,25 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { useTheme } from '../utils/ThemeContext';
+
+const INTERACTIVE_SELECTOR =
+  'a, button, [role="button"], input, select, textarea, .interactive-hover';
 
 /**
  * Custom dual-element cursor (inner dot + trailing ring) for premium editorial feel.
- * Route-aware styling automatically switches cursor color (light/dark) depending on page theme.
+ * Uses O(1) event delegation and proper rAF cleanup to prevent memory leaks.
  */
 const CustomCursor = () => {
   const cursorDotRef = useRef(null);
   const cursorRingRef = useRef(null);
-  const location = useLocation();
+  const isVisibleRef = useRef(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  
+
   const { theme } = useTheme();
   const isDarkPage = theme === 'dark';
 
   useEffect(() => {
-    // Hide native cursor only if screen supports hover
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
-    if (isMobile) return;
+    if (isMobile) return undefined;
 
     document.body.classList.add('custom-cursor-active');
 
@@ -27,110 +28,77 @@ const CustomCursor = () => {
     let dotY = 0;
     let ringX = 0;
     let ringY = 0;
-    
-    const ringSpeed = 0.15; // Smooth trailing delay
+    const ringSpeed = 0.15;
+    let rafId = null;
 
     const onMouseMove = (e) => {
       dotX = e.clientX;
       dotY = e.clientY;
-      if (!isVisible) setIsVisible(true);
-      
-      // Instantly position the center dot
+      if (!isVisibleRef.current) {
+        isVisibleRef.current = true;
+        setIsVisible(true);
+      }
+
       if (cursorDotRef.current) {
         cursorDotRef.current.style.transform = `translate3d(${dotX}px, ${dotY}px, 0)`;
       }
     };
 
     const updateRingPosition = () => {
-      // Interpolated drag follow
       ringX += (dotX - ringX) * ringSpeed;
       ringY += (dotY - ringY) * ringSpeed;
 
       if (cursorRingRef.current) {
         cursorRingRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0)`;
       }
-      requestAnimationFrame(updateRingPosition);
+      rafId = requestAnimationFrame(updateRingPosition);
     };
 
     const onMouseLeaveWindow = () => {
+      isVisibleRef.current = false;
       setIsVisible(false);
     };
 
-    window.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseleave', onMouseLeaveWindow);
-    const animationFrameId = requestAnimationFrame(updateRingPosition);
-
-    // Watch for interactions (hover expand states)
-    const handleMouseEnterInteractive = () => setIsHovered(true);
-    const handleMouseLeaveInteractive = () => setIsHovered(false);
-
-    const attachListeners = (elements) => {
-      elements.forEach((el) => {
-        el.addEventListener('mouseenter', handleMouseEnterInteractive);
-        el.addEventListener('mouseleave', handleMouseLeaveInteractive);
-      });
+    const onMouseOver = (e) => {
+      if (e.target && e.target.closest && e.target.closest(INTERACTIVE_SELECTOR)) {
+        setIsHovered(true);
+      }
     };
 
-    // Scrape initial elements
-    const interactiveElements = document.querySelectorAll(
-      'a, button, [role="button"], input, select, textarea, .interactive-hover'
-    );
-    attachListeners(interactiveElements);
+    const onMouseOut = (e) => {
+      if (e.target && e.target.closest && e.target.closest(INTERACTIVE_SELECTOR)) {
+        setIsHovered(false);
+      }
+    };
 
-    // MutationObserver to capture elements injected dynamically (e.g., page navigation)
-    const observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.addedNodes) {
-          mutation.addedNodes.forEach((node) => {
-            if (node.nodeType === Node.ELEMENT_NODE) {
-              const interactiveItems = node.querySelectorAll(
-                'a, button, [role="button"], input, select, textarea, .interactive-hover'
-              );
-              attachListeners(interactiveItems);
-              if (
-                node.matches &&
-                node.matches('a, button, [role="button"], input, select, textarea, .interactive-hover')
-              ) {
-                node.addEventListener('mouseenter', handleMouseEnterInteractive);
-                node.addEventListener('mouseleave', handleMouseLeaveInteractive);
-              }
-            }
-          });
-        }
-      });
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    document.addEventListener('mouseleave', onMouseLeaveWindow);
+    document.addEventListener('mouseover', onMouseOver, { passive: true });
+    document.addEventListener('mouseout', onMouseOut, { passive: true });
+    rafId = requestAnimationFrame(updateRingPosition);
 
     return () => {
       document.body.classList.remove('custom-cursor-active');
       window.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mouseleave', onMouseLeaveWindow);
-      cancelAnimationFrame(animationFrameId);
-      observer.disconnect();
-      
-      interactiveElements.forEach((el) => {
-        el.removeEventListener('mouseenter', handleMouseEnterInteractive);
-        el.removeEventListener('mouseleave', handleMouseLeaveInteractive);
-      });
+      document.removeEventListener('mouseover', onMouseOver);
+      document.removeEventListener('mouseout', onMouseOut);
+      if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [isVisible]);
+  }, []);
 
   return (
-    <div 
+    <div
       className={`hidden md:block pointer-events-none fixed inset-0 z-[9999] ${
         isDarkPage ? 'cursor-dark' : 'cursor-light'
       }`}
       style={{ opacity: isVisible ? 1 : 0, transition: 'opacity 0.3s ease' }}
     >
-      <div 
-        ref={cursorRingRef} 
+      <div
+        ref={cursorRingRef}
         className={`cursor-ring ${isHovered ? 'hovered' : ''}`}
       />
-      <div 
-        ref={cursorDotRef} 
-        className="cursor-dot"
-      />
+      <div ref={cursorDotRef} className="cursor-dot" />
     </div>
   );
 };
